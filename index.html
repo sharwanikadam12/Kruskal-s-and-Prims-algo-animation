@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graph Algorithm Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Base styles and custom animations */
+        body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        .select-none { user-select: none; }
+        
+        /* SVG Transitions */
+        line, circle, g { transition: all 0.5s ease; }
+        
+        /* Custom scrollbar for edge list */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        .fade-in { animation: fadeIn 0.3s ease-in-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="w-full h-screen bg-slate-900 text-slate-100 flex flex-col overflow-hidden select-none relative">
+
+    <!-- Top Navigation -->
+    <header class="flex-none h-16 bg-slate-950/50 backdrop-blur-md border-b border-slate-800 flex items-center justify-between px-6 z-20">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="text-slate-900">
+                    <path d="M18 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path><path d="M12 16v-4"></path><path d="M8 12h8"></path>
+                </svg>
+            </div>
+            <h1 class="text-xl font-bold tracking-tight text-white hidden sm:block">Graph Algo Visualizer</h1>
+        </div>
+        
+        <!-- Animator Status (Hidden in Editor) -->
+        <div id="animator-status" class="flex-1 max-w-2xl mx-8 relative hidden md:block hidden">
+            <div id="status-msg" class="bg-slate-800/80 rounded-full px-6 py-2 border border-slate-700 text-center text-emerald-300 font-medium tracking-wide shadow-inner transition-all duration-300">
+                Ready.
+            </div>
+        </div>
+
+        <!-- Animator Controls (Hidden in Editor) -->
+        <div id="animator-controls" class="flex items-center gap-3 hidden">
+            <button id="back-to-editor-btn" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-lg transition-colors border border-slate-700">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                <span class="hidden sm:inline">Editor</span>
+            </button>
+            <button id="play-pause-btn" class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg transition-colors border border-emerald-500 shadow-lg shadow-emerald-500/20 w-28 justify-center">
+                <svg id="play-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" class="block"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                <svg id="pause-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" class="hidden"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                <span id="play-pause-text" class="font-medium">Play</span>
+            </button>
+            <button id="reset-btn" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg transition-colors border border-slate-700">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== VIEW 1: EDITOR ==================== -->
+    <div id="editor-view" class="flex-1 flex flex-row overflow-hidden w-full h-full">
+        
+        <!-- Left: Settings Panel -->
+        <div class="w-[450px] bg-slate-900 border-r border-slate-800 flex flex-col shadow-2xl z-20 overflow-y-auto">
+            <div class="p-6 border-b border-slate-800 bg-slate-800/30">
+                <h2 class="text-xl font-bold text-white mb-2">Build Your Graph</h2>
+                <p class="text-sm text-slate-400">Define nodes and edges, then select an algorithm to visualize.</p>
+            </div>
+
+            <div class="p-6 border-b border-slate-800">
+                <div class="flex items-center justify-between mb-4">
+                    <label class="font-semibold text-slate-300">Number of Nodes</label>
+                    <span id="node-count-display" class="bg-slate-800 text-emerald-400 px-3 py-1 rounded-md font-mono font-bold">5</span>
+                </div>
+                <input type="range" id="node-count-slider" min="3" max="10" value="5" class="w-full accent-emerald-500 bg-slate-700 rounded-lg appearance-none h-2 cursor-pointer">
+                <div class="flex justify-between text-xs text-slate-500 mt-2 font-mono">
+                    <span>3</span><span>10</span>
+                </div>
+            </div>
+
+            <div class="flex-1 p-6 flex flex-col">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="font-semibold text-slate-300">Edges</h3>
+                    <button id="add-edge-btn" class="text-xs bg-slate-800 hover:bg-slate-700 text-emerald-400 px-3 py-1.5 rounded-md border border-slate-700 transition-colors flex items-center gap-1 font-medium">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        Add Edge
+                    </button>
+                </div>
+                
+                <!-- Edges List Editor -->
+                <div id="editor-edges-container" class="flex-1 overflow-y-auto space-y-3 pb-4">
+                    <!-- Edge rows injected here via JS -->
+                </div>
+            </div>
+
+            <div class="p-6 border-t border-slate-800 bg-slate-900 grid grid-cols-2 gap-4">
+                <button id="run-kruskal-btn" class="bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-lg font-bold transition-colors shadow-lg shadow-emerald-500/20 text-sm">
+                    Animate Kruskal's
+                </button>
+                <button id="run-prim-btn" class="bg-cyan-600 hover:bg-cyan-500 text-white py-3 rounded-lg font-bold transition-colors shadow-lg shadow-cyan-500/20 text-sm">
+                    Animate Prim's
+                </button>
+            </div>
+        </div>
+
+        <!-- Right: Preview Canvas -->
+        <div class="flex-1 relative bg-slate-950 flex items-center justify-center overflow-hidden">
+            <div class="absolute top-6 left-6 bg-slate-900/80 px-4 py-2 rounded-full border border-slate-800 text-slate-400 text-sm font-medium tracking-wide backdrop-blur-sm shadow-xl z-10">
+                Live Preview
+            </div>
+            <svg id="preview-svg" width="100%" height="100%" viewBox="0 0 1000 800" class="absolute inset-0 w-full h-full"></svg>
+            <div class="absolute inset-0 pointer-events-none w-full h-full">
+                 <div id="preview-weights-overlay" class="w-full h-full relative mx-auto" style="aspect-ratio: 1000/800; max-width: 100%; max-height: 100%;"></div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ==================== VIEW 2: ANIMATOR ==================== -->
+    <div id="animator-view" class="flex-1 flex flex-row relative overflow-hidden hidden">
+        
+        <!-- Left: Canvas Area -->
+        <div id="canvas-container" class="flex-1 relative transition-transform duration-1000 ease-out scale-100 bg-slate-900">
+            
+            <div id="start-overlay" class="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm transition-opacity duration-300">
+                <button id="start-btn" class="group flex flex-col items-center gap-4 transition-transform hover:scale-110">
+                    <div class="w-24 h-24 rounded-full bg-emerald-500 flex items-center justify-center shadow-[0_0_40px_rgba(16,185,129,0.4)] group-hover:shadow-[0_0_60px_rgba(16,185,129,0.6)] transition-all">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-900 ml-2">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                    </div>
+                    <span class="text-2xl font-semibold tracking-wider text-emerald-400 drop-shadow-md">START ANIMATION</span>
+                </button>
+            </div>
+
+            <!-- SVG Graph Rendered Here -->
+            <svg id="graph-svg" width="100%" height="100%" viewBox="0 0 1000 800" class="absolute inset-0 w-full h-full"></svg>
+
+            <!-- HTML Overlay for Edge Weights -->
+            <div class="absolute inset-0 pointer-events-none w-full h-full">
+                 <div id="weights-overlay" class="w-full h-full relative mx-auto" style="aspect-ratio: 1000/800; max-width: 100%; max-height: 100%;"></div>
+            </div>
+        </div>
+
+        <!-- Right: Sidebar UI -->
+        <div class="w-96 bg-slate-900 border-l border-slate-800 flex flex-col shadow-2xl z-20 relative">
+            
+            <!-- Top Stat Card -->
+            <div class="p-6 bg-slate-800/50 border-b border-slate-800 backdrop-blur-sm relative overflow-hidden">
+                <div id="stat-glow" class="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl transition-colors duration-500"></div>
+                
+                <h2 class="text-slate-400 font-semibold text-sm uppercase tracking-widest mb-2">Total MST Cost</h2>
+                <div class="flex items-end gap-4">
+                    <span id="total-cost" class="text-6xl font-black tabular-nums transition-colors duration-500 text-white">0</span>
+                    <span id="cost-eq" class="text-slate-500 text-lg font-medium mb-1 border-l border-slate-700 pl-4 whitespace-nowrap overflow-hidden text-ellipsis max-w-[150px]">0</span>
+                </div>
+
+                <!-- NEW: Time Complexity & Comparisons -->
+                <div class="mt-4 grid grid-cols-2 gap-4 border-t border-slate-700/50 pt-4">
+                    <div>
+                        <div class="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">Time Complexity</div>
+                        <div id="time-complexity" class="text-emerald-400 font-mono text-sm font-bold">O(E log E)</div>
+                    </div>
+                    <div>
+                        <div class="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">Comparisons</div>
+                        <div id="comparisons-count" class="text-white font-mono text-xl font-bold">0</div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Edge List header -->
+            <div class="px-6 py-4 flex items-center justify-between bg-slate-900/80 border-b border-slate-800">
+                <h3 id="sidebar-list-title" class="font-semibold text-slate-300">Edge Selection</h3>
+                <div id="sort-status" class="text-xs font-medium px-2 py-1 bg-slate-800 rounded text-slate-400">
+                    Pending
+                </div>
+            </div>
+
+            <!-- Edge List Container -->
+            <div class="flex-1 relative p-6 overflow-y-auto overflow-x-hidden">
+                <div id="edge-list" class="relative w-full transition-all duration-500">
+                    <!-- Edge items rendered here -->
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Progress Bar (Bottom) - Only in Animator view -->
+    <div id="progress-container" class="h-1.5 w-full bg-slate-800 relative z-50 hidden">
+        <div id="progress-bar" class="h-full bg-gradient-to-r transition-all duration-75 ease-linear shadow-[0_0_10px_rgba(16,185,129,0.8)] w-0" ></div>
+    </div>
+
+    <script>
+        // --- Core Application State ---
+        const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        
+        let appState = {
+            view: 'editor', // 'editor' or 'animator'
+            algorithm: null, // 'kruskal' or 'prim'
+            nodeCount: 5,
+            nodes: {},      // { 'A': {x,y}, 'B': {x,y} }
+            edges: [],      // [ {id: 'A-B', u: 'A', v: 'B', w: 2} ]
+        };
+
+        // --- Animator State Variables ---
+        let isPlaying = false, isPaused = false, hasStarted = false, isDone = false;
+        let elapsedTime = 0, timerIds = [];
+        let startTimeRef = null, animationRef = null, ANIMATION_DURATION = 0;
+        
+        let animState = {
+            script: [],
+            isSorted: false,
+            activeEdge: null,
+            acceptedEdges: [],
+            rejectedEdges: [],
+            visitedNodes: [],
+            cycleFlash: { nodes: [], edges: [] },
+            totalCost: 0,
+            costEquation: "0",
+            comparisons: 0, // NEW: Track comparisons
+            statusMsg: "Ready."
+        };
+
+        // --- DOM Elements ---
+        const els = {
+            // Header
+            animatorStatus: document.getElementById('animator-status'),
+            animatorControls: document.getElementById('animator-controls'),
+            statusMsg: document.getElementById('status-msg'),
+            playPauseBtn: document.getElementById('play-pause-btn'),
+            playIcon: document.getElementById('play-icon'),
+            pauseIcon: document.getElementById('pause-icon'),
+            playPauseText: document.getElementById('play-pause-text'),
+            resetBtn: document.getElementById('reset-btn'),
+            backToEditorBtn: document.getElementById('back-to-editor-btn'),
+            
+            // Views
+            editorView: document.getElementById('editor-view'),
+            animatorView: document.getElementById('animator-view'),
+            progressContainer: document.getElementById('progress-container'),
+            
+            // Editor Elements
+            nodeCountSlider: document.getElementById('node-count-slider'),
+            nodeCountDisplay: document.getElementById('node-count-display'),
+            editorEdgesContainer: document.getElementById('editor-edges-container'),
+            addEdgeBtn: document.getElementById('add-edge-btn'),
+            runKruskalBtn: document.getElementById('run-kruskal-btn'),
+            runPrimBtn: document.getElementById('run-prim-btn'),
+            previewSvg: document.getElementById('preview-svg'),
+            previewWeightsOverlay: document.getElementById('preview-weights-overlay'),
+
+            // Animator Elements
+            canvasContainer: document.getElementById('canvas-container'),
+            startOverlay: document.getElementById('start-overlay'),
+            startBtn: document.getElementById('start-btn'),
+            graphSvg: document.getElementById('graph-svg'),
+            weightsOverlay: document.getElementById('weights-overlay'),
+            totalCost: document.getElementById('total-cost'),
+            costEq: document.getElementById('cost-eq'),
+            edgeList: document.getElementById('edge-list'),
+            progressBar: document.getElementById('progress-bar'),
+            sortStatus: document.getElementById('sort-status'),
+            statGlow: document.getElementById('stat-glow'),
+            sidebarListTitle: document.getElementById('sidebar-list-title'),
+            timeComplexity: document.getElementById('time-complexity'), // NEW
+            comparisonsCount: document.getElementById('comparisons-count') // NEW
+        };
+
+        // ==========================================
+        // GRAPH GENERATION & EDITOR LOGIC
+        // ==========================================
+
+        function generateNodePositions(count) {
+            const nodes = {};
+            const centerX = 500, centerY = 400;
+            const radius = count <= 4 ? 200 : 280; 
+            
+            for(let i=0; i<count; i++) {
+                const angle = (i / count) * 2 * Math.PI - Math.PI / 2;
+                nodes[ALPHABET[i]] = {
+                    x: Math.round(centerX + radius * Math.cos(angle)),
+                    y: Math.round(centerY + radius * Math.sin(angle))
+                };
+            }
+            return nodes;
+        }
+
+        function loadDefaultGraph() {
+            appState.nodeCount = 5;
+            els.nodeCountSlider.value = 5;
+            els.nodeCountDisplay.textContent = 5;
+            appState.nodes = generateNodePositions(5);
+            appState.edges = [
+                { id: 'A-B', u: 'A', v: 'B', w: 2 },
+                { id: 'A-C', u: 'A', v: 'C', w: 3 },
+                { id: 'B-C', u: 'B', v: 'C', w: 1 },
+                { id: 'B-D', u: 'B', v: 'D', w: 4 },
+                { id: 'C-D', u: 'C', v: 'D', w: 5 },
+                { id: 'C-E', u: 'C', v: 'E', w: 6 },
+                { id: 'D-E', u: 'D', v: 'E', w: 7 }
+            ];
+            renderEditor();
+        }
+
+        function updateNodeCount(e) {
+            const count = parseInt(e.target.value);
+            els.nodeCountDisplay.textContent = count;
+            appState.nodeCount = count;
+            appState.nodes = generateNodePositions(count);
+            
+            const validLabels = ALPHABET.substring(0, count).split('');
+            appState.edges = appState.edges.filter(edge => 
+                validLabels.includes(edge.u) && validLabels.includes(edge.v)
+            );
+            
+            renderEditor();
+        }
+
+        function addEdgeRow() {
+            const validLabels = ALPHABET.substring(0, appState.nodeCount).split('');
+            let u = 'A', v = validLabels.length > 1 ? 'B' : 'A';
+            
+            appState.edges.push({
+                id: `TEMP-${Date.now()}`,
+                u: u, v: v, w: Math.floor(Math.random() * 9) + 1
+            });
+            renderEditor();
+            
+            setTimeout(() => {
+                els.editorEdgesContainer.scrollTop = els.editorEdgesContainer.scrollHeight;
+            }, 50);
+        }
+
+        function removeEdge(index) {
+            appState.edges.splice(index, 1);
+            renderEditor();
+        }
+
+        function updateEdge(index, field, value) {
+            appState.edges[index][field] = field === 'w' ? parseInt(value) || 0 : value;
+            const u = appState.edges[index].u;
+            const v = appState.edges[index].v;
+            appState.edges[index].id = u < v ? `${u}-${v}` : `${v}-${u}`;
+            renderPreview();
+        }
+
+        function renderEditor() {
+            const validLabels = ALPHABET.substring(0, appState.nodeCount).split('');
+            
+            if (appState.edges.length === 0) {
+                els.editorEdgesContainer.innerHTML = `<div class="text-center p-4 text-slate-500 italic border border-dashed border-slate-700 rounded-lg">No edges defined. Add an edge to start.</div>`;
+            } else {
+                let html = '';
+                appState.edges.forEach((edge, index) => {
+                    const options = validLabels.map(l => `<option value="${l}">${l}</option>`).join('');
+                    
+                    html += `
+                        <div class="fade-in flex items-center gap-2 bg-slate-950 p-3 rounded-lg border border-slate-800">
+                            <div class="flex-1 grid grid-cols-[1fr_auto_1fr] gap-2 items-center">
+                                <select class="bg-slate-800 border border-slate-700 text-white rounded p-1.5 text-sm font-bold focus:outline-none focus:border-emerald-500" onchange="updateEdge(${index}, 'u', this.value)">
+                                    ${options.replace(`value="${edge.u}"`, `value="${edge.u}" selected`)}
+                                </select>
+                                <span class="text-slate-500">-</span>
+                                <select class="bg-slate-800 border border-slate-700 text-white rounded p-1.5 text-sm font-bold focus:outline-none focus:border-emerald-500" onchange="updateEdge(${index}, 'v', this.value)">
+                                    ${options.replace(`value="${edge.v}"`, `value="${edge.v}" selected`)}
+                                </select>
+                            </div>
+                            <div class="w-20">
+                                <input type="number" value="${edge.w}" class="w-full bg-slate-800 border border-slate-700 text-white rounded p-1.5 text-sm font-mono text-center focus:outline-none focus:border-emerald-500" onchange="updateEdge(${index}, 'w', this.value)">
+                            </div>
+                            <button class="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-800 rounded transition-colors" onclick="removeEdge(${index})">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                            </button>
+                        </div>
+                    `;
+                });
+                els.editorEdgesContainer.innerHTML = html;
+            }
+            
+            renderPreview();
+        }
+
+        // Shared function for both preview and animator rendering
+        function generateSVGContent(nodes, edges, isPreview = false) {
+            let svgContent = `<defs><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="8" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>`;
+            
+            edges.forEach(edge => {
+                if(!nodes[edge.u] || !nodes[edge.v] || edge.u === edge.v) return;
+                
+                const u = nodes[edge.u], v = nodes[edge.v];
+                let style = { stroke: '#475569', width: 3, glow: 'none', labelBg: 'bg-slate-800 text-slate-400', opacity: isPreview ? 1 : 0.2, z: 1 };
+                
+                if (!isPreview) {
+                    if (animState.activeEdge === edge.id) style = { stroke: '#eab308', width: 8, glow: 'drop-shadow(0 0 12px #eab308)', labelBg: 'bg-yellow-500 text-slate-900', z: 10, opacity: 1 };
+                    else if (animState.cycleFlash.edges.includes(edge.id)) style = { stroke: '#ef4444', width: 8, glow: 'drop-shadow(0 0 16px #ef4444)', labelBg: 'bg-red-500 text-white', z: 20, opacity: 1 };
+                    else if (animState.acceptedEdges.includes(edge.id)) {
+                        const isPrim = appState.algorithm === 'prim';
+                        const color = isPrim ? '#06b6d4' : '#22c55e';
+                        style = { stroke: color, width: 8, glow: `drop-shadow(0 0 8px ${color})`, labelBg: `bg-${isPrim?'cyan':'green'}-500 text-white`, z: 5, opacity: 1 };
+                    }
+                    else if (animState.rejectedEdges.includes(edge.id)) style = { stroke: '#334155', width: 3, glow: 'none', labelBg: 'bg-slate-800 text-slate-600', opacity: 0.3, z: 1 };
+                    else if (!isDone) style = { stroke: '#64748b', width: 4, glow: 'none', labelBg: 'bg-slate-700 text-white', z: 2, opacity: 1 };
+                } else {
+                    style = { stroke: '#64748b', width: 4, glow: 'none', labelBg: 'bg-slate-700 text-white', z: 2, opacity: 1 };
+                }
+
+                svgContent += `<g style="transition: all 0.5s ease" opacity="${style.opacity}"><line x1="${u.x}" y1="${u.y}" x2="${v.x}" y2="${v.y}" stroke="${style.stroke}" stroke-width="${style.width}" stroke-linecap="round" style="filter: ${style.glow}; transition: stroke 0.5s ease, stroke-width 0.5s ease"/></g>`;
+            });
+
+            Object.entries(nodes).forEach(([id, pos]) => {
+                let style = { fill: '#1e293b', stroke: '#64748b', text: '#f8fafc', glow: 'drop-shadow(0 4px 6px rgba(0,0,0,0.5))' };
+                
+                if (!isPreview) {
+                    const isPrim = appState.algorithm === 'prim';
+                    const mainColor = isPrim ? '#06b6d4' : '#22c55e';
+                    const lightColor = isPrim ? '#cffafe' : '#dcfce7';
+                    
+                    if (animState.cycleFlash.nodes.includes(id)) style = { fill: '#ef4444', stroke: '#fee2e2', text: '#ffffff', glow: 'drop-shadow(0 0 20px #ef4444)' };
+                    else if (animState.visitedNodes.includes(id) || animState.acceptedEdges.some(e => e.includes(id))) style = { fill: mainColor, stroke: lightColor, text: '#ffffff', glow: `drop-shadow(0 0 10px ${mainColor})` };
+                    else if (animState.activeEdge && animState.activeEdge.includes(id)) style = { fill: '#eab308', stroke: '#fef08a', text: '#1e293b', glow: 'drop-shadow(0 0 10px #eab308)' };
+                } else {
+                     style = { fill: '#1e293b', stroke: '#94a3b8', text: '#f8fafc', glow: 'drop-shadow(0 4px 6px rgba(0,0,0,0.5))' };
+                }
+
+                svgContent += `<g style="transition: all 0.5s ease" transform="translate(${pos.x}, ${pos.y})"><circle r="28" fill="${style.fill}" stroke="${style.stroke}" stroke-width="4" style="filter: ${style.glow}; transition: all 0.5s ease"/><text text-anchor="middle" dy="8" fill="${style.text}" font-size="24" font-weight="bold" class="select-none font-sans">${id}</text></g>`;
+            });
+
+            return svgContent;
+        }
+
+        function generateHTMLWeights(nodes, edges, isPreview = false) {
+            let overlayHTML = '';
+            edges.forEach(edge => {
+                if(!nodes[edge.u] || !nodes[edge.v] || edge.u === edge.v) return;
+                
+                const u = nodes[edge.u], v = nodes[edge.v];
+                let style = { labelBg: 'bg-slate-700 text-white', opacity: 1, z: 2 };
+                
+                if (!isPreview) {
+                    if (animState.activeEdge === edge.id) style = { labelBg: 'bg-yellow-500 text-slate-900', z: 10, opacity: 1 };
+                    else if (animState.cycleFlash.edges.includes(edge.id)) style = { labelBg: 'bg-red-500 text-white', z: 20, opacity: 1 };
+                    else if (animState.acceptedEdges.includes(edge.id)) {
+                        const colorClass = appState.algorithm === 'prim' ? 'cyan' : 'green';
+                        style = { labelBg: `bg-${colorClass}-500 text-white`, z: 5, opacity: 1 };
+                    }
+                    else if (animState.rejectedEdges.includes(edge.id)) style = { labelBg: 'bg-slate-800 text-slate-600', opacity: 0.3, z: 1 };
+                    else if (isDone) style = { labelBg: 'bg-slate-800 text-slate-500', opacity: 0.2, z: 1 };
+                }
+
+                overlayHTML += `<div class="absolute flex items-center justify-center rounded-full font-bold text-lg border-2 border-slate-900 shadow-lg transition-all duration-500 ease-out ${style.labelBg}" style="left: ${((u.x + v.x) / 2 / 1000) * 100}%; top: ${((u.y + v.y) / 2 / 800) * 100}%; transform: translate(-50%, -50%); width: 36px; height: 36px; opacity: ${style.opacity}; z-index: ${style.z};">${edge.w}</div>`;
+            });
+            return overlayHTML;
+        }
+
+        function renderPreview() {
+            els.previewSvg.innerHTML = generateSVGContent(appState.nodes, appState.edges, true);
+            els.previewWeightsOverlay.innerHTML = generateHTMLWeights(appState.nodes, appState.edges, true);
+        }
+
+        // ==========================================
+        // ALGORITHM SCRIPT GENERATORS
+        // ==========================================
+
+        function processEdges(edges) {
+            let valid = edges.filter(e => e.u !== e.v);
+            valid.forEach(e => {
+                e.id = e.u < e.v ? `${e.u}-${e.v}` : `${e.v}-${e.u}`;
+            });
+            let map = new Map();
+            valid.forEach(e => {
+                if(!map.has(e.id) || map.get(e.id).w > e.w) map.set(e.id, e);
+            });
+            return Array.from(map.values());
+        }
+
+        function generateKruskalScript() {
+            let script = [{ time: 0, action: 'init', msg: "Kruskal's Algorithm: Add smallest edges avoiding cycles." }];
+            const edges = processEdges(appState.edges);
+            if(edges.length === 0) return script;
+
+            let time = 1.5;
+            let comps = 0; // Track live comparisons only
+            
+            script.push({ time, action: 'sort', msg: "Step 1: Sort all edges in ascending order of weight.", comps: comps });
+            time += 2;
+
+            let sortedEdges = [...edges].sort((a, b) => a.w - b.w);
+            let parent = {};
+            Object.keys(appState.nodes).forEach(n => parent[n] = n);
+            
+            function find(i) {
+                if (parent[i] === i) return i;
+                return parent[i] = find(parent[i]); 
+            }
+            function union(i, j) {
+                let rootI = find(i);
+                let rootJ = find(j);
+                parent[rootI] = rootJ;
+            }
+
+            let totalCost = 0;
+            let costEq = "0";
+            let edgesAdded = 0;
+            const targetEdges = Object.keys(appState.nodes).length - 1;
+
+            for (let edge of sortedEdges) {
+                comps += 1; // 1 logic evaluation per edge processed
+                script.push({ time, action: 'eval', edge: edge.id, msg: `Evaluate smallest edge ${edge.u}-${edge.v} (${edge.w}).`, comps: comps });
+                time += 1.5;
+
+                let rootU = find(edge.u);
+                let rootV = find(edge.v);
+
+                if (rootU !== rootV) {
+                    union(edge.u, edge.v);
+                    totalCost += edge.w;
+                    costEq = costEq === "0" ? `${edge.w}` : `${costEq} + ${edge.w}`;
+                    script.push({ time, action: 'accept', edge: edge.id, cost: totalCost, eq: `${costEq} = ${totalCost}`, msg: `No cycle. Add ${edge.u}-${edge.v} to MST.` });
+                    time += 2;
+                    edgesAdded++;
+                    if (edgesAdded === targetEdges) break; 
+                } else {
+                    script.push({ time, action: 'cycle', edge: edge.id, nodes: [edge.u, edge.v], edges: [edge.id], msg: `Cycle detected! Edge ${edge.u}-${edge.v} would form a cycle.` });
+                    time += 2;
+                    script.push({ time, action: 'reject', edge: edge.id, msg: `Edge ${edge.u}-${edge.v} discarded.` });
+                    time += 1;
+                }
+            }
+
+            script.push({ time: time + 0.5, action: 'done', msg: edgesAdded === targetEdges ? "MST complete! Algorithm terminates." : "Algorithm done, but graph is disconnected." });
+            return script;
+        }
+
+        function generatePrimScript() {
+            let script = [{ time: 0, action: 'init', msg: "Prim's Algorithm: Grow MST from a starting node." }];
+            const edges = processEdges(appState.edges);
+            const nodesArr = Object.keys(appState.nodes);
+            if(edges.length === 0 || nodesArr.length === 0) return script;
+
+            let visited = new Set();
+            let startNode = 'A'; 
+            visited.add(startNode);
+            
+            let time = 1.5;
+            let comps = 0; // Track live comparisons only
+
+            script.push({ time, action: 'node_visited', node: startNode, msg: `Start at node ${startNode}.`, comps: comps });
+            time += 2;
+
+            let totalCost = 0;
+            let costEq = "0";
+            let accepted = new Set();
+            let rejected = new Set();
+
+            while (visited.size < nodesArr.length) {
+                let candidates = edges.filter(e => 
+                    (visited.has(e.u) && !visited.has(e.v)) || 
+                    (!visited.has(e.u) && visited.has(e.v))
+                );
+
+                if (candidates.length === 0) break; 
+
+                comps += 1; // 1 comparison iteration to find the next valid edge
+
+                candidates.sort((a, b) => a.w - b.w);
+                let bestEdge = candidates[0];
+                let newNode = visited.has(bestEdge.u) ? bestEdge.v : bestEdge.u;
+
+                script.push({ time, action: 'eval', edge: bestEdge.id, msg: `Evaluate smallest connected edge ${bestEdge.u}-${bestEdge.v} (${bestEdge.w}).`, comps: comps });
+                time += 1.5;
+
+                visited.add(newNode);
+                accepted.add(bestEdge.id);
+                totalCost += bestEdge.w;
+                costEq = costEq === "0" ? `${bestEdge.w}` : `${costEq} + ${bestEdge.w}`;
+                
+                script.push({ time, action: 'accept', edge: bestEdge.id, node: newNode, cost: totalCost, eq: `${costEq} = ${totalCost}`, msg: `Add ${bestEdge.u}-${bestEdge.v} to MST. Discovered node ${newNode}.` });
+                time += 2;
+
+                // Check and discard edges that now connect two visited nodes
+                let obsoleteEdges = edges.filter(e => 
+                    visited.has(e.u) && visited.has(e.v) && 
+                    !accepted.has(e.id) && !rejected.has(e.id)
+                );
+
+                for (let oe of obsoleteEdges) {
+                    rejected.add(oe.id);
+                    comps += 1;
+                    script.push({ time, action: 'eval', edge: oe.id, msg: `Check obsolete edge ${oe.u}-${oe.v} (${oe.w}).`, comps: comps });
+                    time += 1.5;
+                    script.push({ time, action: 'cycle', edge: oe.id, nodes: [oe.u, oe.v], edges: [oe.id], msg: `Both nodes visited! Edge ${oe.u}-${oe.v} would form a cycle.` });
+                    time += 2;
+                    script.push({ time, action: 'reject', edge: oe.id, msg: `Edge ${oe.u}-${oe.v} discarded.` });
+                    time += 1;
+                }
+            }
+
+            script.push({ time: time + 0.5, action: 'done', msg: visited.size === nodesArr.length ? "MST complete! All nodes connected." : "Algorithm done, graph is disconnected." });
+            return script;
+        }
+
+
+        // ==========================================
+        // ANIMATION ENGINE
+        // ==========================================
+
+        function initAnimator(algorithm) {
+            appState.view = 'animator';
+            appState.algorithm = algorithm;
+            appState.edges = processEdges(appState.edges); 
+            
+            // Toggle UI
+            els.editorView.classList.add('hidden');
+            els.animatorView.classList.remove('hidden');
+            els.animatorControls.classList.remove('hidden');
+            els.animatorStatus.classList.remove('hidden');
+            els.progressContainer.classList.remove('hidden');
+
+            // Theme adjustments based on algorithm
+            const isPrim = algorithm === 'prim';
+            els.progressBar.className = `h-full transition-all duration-75 ease-linear shadow-[0_0_10px_rgba(16,185,129,0.8)] w-0 ${isPrim ? 'bg-gradient-to-r from-cyan-500 to-blue-400' : 'bg-gradient-to-r from-emerald-500 to-green-400'}`;
+            els.sidebarListTitle.textContent = isPrim ? 'Edge Evaluation' : 'Sorted Edges';
+            
+            // Set Time Complexity UI (Calculated based on actual nodes/edges)
+            const E = appState.edges.length;
+            const V = appState.nodeCount;
+            
+            if (isPrim) {
+                // O(E log V)
+                const val = Math.ceil(E * Math.log2(Math.max(V, 2))); 
+                els.timeComplexity.textContent = `O(${E} log ${V}) ≈ ${val}`;
+                els.timeComplexity.className = 'text-cyan-400 font-mono text-sm font-bold';
+            } else {
+                // O(E log E)
+                const val = Math.ceil(E * Math.log2(Math.max(E, 2)));
+                els.timeComplexity.textContent = `O(${E} log ${E}) ≈ ${val}`;
+                els.timeComplexity.className = 'text-emerald-400 font-mono text-sm font-bold';
+            }
+
+            // Generate Script
+            animState.script = isPrim ? generatePrimScript() : generateKruskalScript();
+            ANIMATION_DURATION = animState.script.length > 0 ? animState.script[animState.script.length - 1].time * 1000 : 0;
+            
+            resetAnimationState();
+        }
+
+        function resetAnimationState() {
+            timerIds.forEach(clearTimeout);
+            if (animationRef) cancelAnimationFrame(animationRef);
+            
+            timerIds = [];
+            isPlaying = false;
+            isPaused = false;
+            hasStarted = false;
+            elapsedTime = 0;
+            isDone = false;
+            
+            animState.isSorted = false;
+            animState.activeEdge = null;
+            animState.acceptedEdges = [];
+            animState.rejectedEdges = [];
+            animState.visitedNodes = [];
+            animState.cycleFlash = { nodes: [], edges: [] };
+            animState.totalCost = 0;
+            animState.costEquation = "0";
+            animState.comparisons = 0; // Reset comparisons
+            animState.statusMsg = `Press Play to begin ${appState.algorithm === 'prim' ? "Prim's" : "Kruskal's"} Algorithm.`;
+            
+            els.progressBar.style.width = '0%';
+            renderAnimator();
+        }
+
+        function exitAnimator() {
+            resetAnimationState();
+            appState.view = 'editor';
+            appState.algorithm = null;
+            
+            els.editorView.classList.remove('hidden');
+            els.animatorView.classList.add('hidden');
+            els.animatorControls.classList.add('hidden');
+            els.animatorStatus.classList.add('hidden');
+            els.progressContainer.classList.add('hidden');
+            
+            renderEditor();
+        }
+
+        function applyStep(step) {
+            if (step.msg) animState.statusMsg = step.msg;
+            if (step.comps !== undefined) animState.comparisons = step.comps; // Update comparisons if provided
+
+            switch (step.action) {
+                case 'sort': animState.isSorted = true; break;
+                case 'node_visited': animState.visitedNodes.push(step.node); break;
+                case 'eval': animState.activeEdge = step.edge; animState.cycleFlash = { nodes: [], edges: [] }; break;
+                case 'accept': 
+                    animState.activeEdge = null; 
+                    animState.acceptedEdges.push(step.edge); 
+                    if(step.node) animState.visitedNodes.push(step.node);
+                    animState.totalCost = step.cost; 
+                    animState.costEquation = step.eq; 
+                    break;
+                case 'cycle': animState.cycleFlash = { nodes: step.nodes, edges: step.edges || [] }; break;
+                case 'reject': animState.cycleFlash = { nodes: [], edges: [] }; animState.activeEdge = null; animState.rejectedEdges.push(step.edge); break;
+                case 'done': isDone = true; animState.activeEdge = null; isPlaying = false; break;
+            }
+            renderAnimator();
+        }
+
+        function renderAnimator() {
+            // Header updates
+            els.statusMsg.textContent = animState.statusMsg;
+            els.startOverlay.style.opacity = hasStarted ? '0' : '1';
+            els.startOverlay.style.pointerEvents = hasStarted ? 'none' : 'auto';
+            
+            const isPrim = appState.algorithm === 'prim';
+            const themeColor = isPrim ? 'cyan' : 'emerald';
+            const themeHex = isPrim ? '#06b6d4' : '#34d399';
+
+            // Play/Pause button UI
+            if (isPlaying && !isDone) {
+                els.playIcon.classList.add('hidden'); els.pauseIcon.classList.remove('hidden');
+                els.playPauseText.textContent = "Pause";
+                els.playPauseBtn.className = "flex items-center gap-2 bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg transition-colors border border-amber-500 shadow-lg shadow-amber-500/20 w-28 justify-center";
+            } else {
+                els.playIcon.classList.remove('hidden'); els.pauseIcon.classList.add('hidden');
+                els.playPauseText.textContent = isDone ? "Done" : "Play";
+                els.playPauseBtn.className = `flex items-center gap-2 bg-${themeColor}-600 hover:bg-${themeColor}-500 text-white px-4 py-2 rounded-lg transition-colors border border-${themeColor}-500 shadow-lg shadow-${themeColor}-500/20 w-28 justify-center`;
+            }
+
+            // Zoom effect
+            els.canvasContainer.style.transform = animState.activeEdge ? 'scale(1.02)' : 'scale(1)';
+            
+            // Render Graph
+            els.graphSvg.innerHTML = generateSVGContent(appState.nodes, appState.edges, false);
+            els.weightsOverlay.innerHTML = generateHTMLWeights(appState.nodes, appState.edges, false);
+
+            // Sidebar Stats
+            els.totalCost.textContent = animState.totalCost;
+            els.costEq.textContent = animState.costEquation;
+            els.comparisonsCount.textContent = animState.comparisons; // Render comparisons count
+            
+            els.totalCost.className = `text-6xl font-black tabular-nums transition-colors duration-500 ${isDone ? `text-${themeColor}-400 drop-shadow-[0_0_15px_${themeHex}80]` : 'text-white'}`;
+            els.statGlow.className = `absolute top-0 right-0 w-32 h-32 bg-${themeColor}-500/10 rounded-full blur-3xl transition-colors duration-500`;
+
+            // Sidebar Sort Status
+            if (isPrim) els.sortStatus.textContent = 'Min-Priority Queue';
+            else els.sortStatus.textContent = animState.isSorted ? 'Sorted by Weight' : 'Unsorted';
+
+            let edgesDisplayOrder = [...appState.edges];
+            if (appState.algorithm === 'kruskal' && animState.isSorted) {
+                edgesDisplayOrder.sort((a, b) => a.w - b.w);
+            }
+            
+            let listHTML = '';
+            els.edgeList.style.height = `${edgesDisplayOrder.length * 64}px`;
+
+            edgesDisplayOrder.forEach((edge, idx) => {
+                const topPosition = idx * 64;
+                const isEval = animState.activeEdge === edge.id;
+                const isAccepted = animState.acceptedEdges.includes(edge.id);
+                const isRejected = animState.rejectedEdges.includes(edge.id);
+                const isCycleFlash = animState.cycleFlash.edges.includes(edge.id);
+
+                let borderClass = 'border-slate-700/50 bg-slate-800/30', textClass = 'text-slate-300', icon = '<div class="w-2 h-2 rounded-full bg-slate-600"></div>', ringClass = '';
+
+                if (isEval) { borderClass = 'border-yellow-500 bg-yellow-500/10'; textClass = 'text-yellow-400 font-bold'; ringClass = 'ring-1 ring-yellow-500/50 shadow-[0_0_15px_rgba(234,179,8,0.2)]'; icon = '<div class="w-4 h-4 border-2 border-yellow-500 border-t-transparent rounded-full animate-spin"></div>'; }
+                else if (isCycleFlash) { borderClass = 'border-red-500 bg-red-500/20'; textClass = 'text-red-400 font-bold'; ringClass = 'ring-2 ring-red-500 shadow-[0_0_20px_rgba(239,68,68,0.4)] animate-pulse'; icon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-red-500"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'; }
+                else if (isAccepted) { borderClass = `border-${themeColor}-500/50 bg-${themeColor}-500/10`; textClass = `text-${themeColor}-400`; icon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-${themeColor}-500 drop-shadow-[0_0_5px_${themeHex}80]"><polyline points="20 6 9 17 4 12"/></svg>`; }
+                else if (isRejected || (isDone && !isAccepted)) { borderClass = 'border-slate-800 bg-slate-900 opacity-50'; textClass = 'text-slate-500 line-through decoration-slate-600'; icon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-600"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'; }
+
+                listHTML += `<div class="absolute left-0 w-full h-12 rounded-lg border flex items-center justify-between px-4 transition-all duration-700 ease-in-out ${borderClass} ${ringClass}" style="transform: translateY(${topPosition}px)"><div class="flex items-center gap-4"><span class="font-mono text-lg tracking-widest ${textClass}">${edge.u}-${edge.v}</span></div><div class="flex items-center gap-3"><div class="flex items-center justify-center w-8 h-8 rounded-full bg-slate-950 border border-slate-700 font-bold ${textClass}">${edge.w}</div><div class="w-6 flex justify-center">${icon}</div></div></div>`;
+            });
+            els.edgeList.innerHTML = listHTML;
+        }
+
+        // --- Animation Timeline Logic ---
+
+        function scheduleRemainingSteps() {
+            animState.script.forEach(step => {
+                const stepTimeMs = step.time * 1000;
+                if (stepTimeMs >= elapsedTime) {
+                    const id = setTimeout(() => applyStep(step), stepTimeMs - elapsedTime);
+                    timerIds.push(id);
+                }
+            });
+        }
+
+        function updateProgress(time) {
+            if (!isPlaying) return; 
+
+            elapsedTime = time - startTimeRef;
+            const percent = ANIMATION_DURATION > 0 ? Math.min((elapsedTime / ANIMATION_DURATION) * 100, 100) : 100;
+            els.progressBar.style.width = `${percent}%`;
+            
+            if (percent < 100 && !isDone) {
+                animationRef = requestAnimationFrame(updateProgress);
+            }
+        }
+
+        function startOrResumeAnimation() {
+            if (isDone || animState.script.length === 0) return;
+            isPlaying = true;
+            isPaused = false;
+            hasStarted = true;
+            
+            startTimeRef = performance.now() - elapsedTime;
+            scheduleRemainingSteps();
+            animationRef = requestAnimationFrame(updateProgress);
+            renderAnimator();
+        }
+
+        function pauseAnimation() {
+            if (!isPlaying || isDone) return;
+            isPlaying = false;
+            isPaused = true;
+            
+            timerIds.forEach(clearTimeout);
+            timerIds = [];
+            if (animationRef) cancelAnimationFrame(animationRef);
+            renderAnimator();
+        }
+
+        function togglePlayPause() {
+            if (!hasStarted || isPaused) startOrResumeAnimation();
+            else if (isPlaying) pauseAnimation();
+        }
+
+
+        // ==========================================
+        // EVENT LISTENERS & INIT
+        // ==========================================
+
+        // Editor Events
+        els.nodeCountSlider.addEventListener('input', updateNodeCount);
+        els.addEdgeBtn.addEventListener('click', addEdgeRow);
+        
+        els.runKruskalBtn.addEventListener('click', () => initAnimator('kruskal'));
+        els.runPrimBtn.addEventListener('click', () => initAnimator('prim'));
+
+        // Animator Events
+        els.startBtn.addEventListener('click', togglePlayPause);
+        els.playPauseBtn.addEventListener('click', togglePlayPause);
+        els.resetBtn.addEventListener('click', resetAnimationState);
+        els.backToEditorBtn.addEventListener('click', exitAnimator);
+
+        // Boot
+        loadDefaultGraph();
+
+    </script>
+</body>
+</html>
